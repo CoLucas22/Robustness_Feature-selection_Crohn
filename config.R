@@ -5,41 +5,57 @@
 # working directory of the original analysis: raw data in ../data/, working
 # files in data_more/, selection results in results_*/ (same file names and
 # formats as the original scripts).
+#
+# To run the analysis on another dataset organised the same way (raw data in
+# <root>/data/, inputs in <root>/data_more/), set the environment variable
+# ANALYSIS_ROOT; all the outputs are then written in <root>/. For the
+# simulated dataset of the repository:
+#   ANALYSIS_ROOT=simulated_data bash run_all.sh
 # =============================================================================
+
+ANALYSIS_ROOT <- Sys.getenv("ANALYSIS_ROOT", unset = "")
+if (nzchar(ANALYSIS_ROOT)) {
+  RAW_DIR <- file.path(ANALYSIS_ROOT, "data")
+  OUT_DIR <- ANALYSIS_ROOT
+} else {
+  RAW_DIR <- "../data"
+  OUT_DIR <- "."
+}
+WORK_DIR <- file.path(OUT_DIR, "data_more")
 
 PATHS <- list(
   # ---- Raw data -----------------------------------------------------------------
-  otu_table          = "../data/taxon_abundance_383patients_567ech_rms.tsv",
-  metadata_excel     = "../data/Metadata_Crohn_567_TOUTES_VARIABLES.xlsx",
-  taxonomy           = "../data/TAXONOMY.csv",
+  otu_table          = file.path(RAW_DIR, "taxon_abundance_383patients_567ech_rms.tsv"),
+  metadata_excel     = file.path(RAW_DIR, "Metadata_Crohn_567_TOUTES_VARIABLES.xlsx"),
+  taxonomy           = file.path(RAW_DIR, "TAXONOMY.csv"),
 
   # ---- Working directory (data_more) ------------------------------------------------
   # Train/test split and activity labels (inputs)
-  metadata_train     = "data_more/metadata_train_with_new_labels.csv",
-  metadata_test      = "data_more/metadata_test_with_new_labels.csv",
+  metadata_train     = file.path(WORK_DIR, "metadata_train_with_new_labels.csv"),
+  metadata_test      = file.path(WORK_DIR, "metadata_test_with_new_labels.csv"),
   # EsMeCaTa outputs (inputs) and MetaCyc BioPAX export (optional)
-  pathway_occurrence = "data_more/pathway_occurrence.tsv",
-  pathways_table     = "data_more/pathways.tsv",
-  metacyc_owl        = "data_more/biopax-level3.owl",
+  pathway_occurrence = file.path(WORK_DIR, "pathway_occurrence.tsv"),
+  pathways_table     = file.path(WORK_DIR, "pathways.tsv"),
+  metacyc_owl        = file.path(WORK_DIR, "biopax-level3.owl"),
   # Written by scripts/01_prepare_data.R
-  counts_train       = "data_more/otu_data_preprocessed_train_Remission.csv",
-  clr_train          = "data_more/otu_data_preprocessed_train_CLR_Remission.csv",
-  counts_test        = "data_more/otu_data_preprocessed_test_Remission.csv",
-  clr_test           = "data_more/otu_data_preprocessed_test_CLR_Remission.csv",
-  metadata_preprocessed_train = "data_more/metadata_preprocessed_train_Remission.csv",
-  metadata_preprocessed_test  = "data_more/metadata_preprocessed_test_Remission.csv",
-  subsamples         = "data_more",   # data_more/subsampled_data_run_<i>/otu_data_reduced(_CLR).csv
+  counts_train       = file.path(WORK_DIR, "otu_data_preprocessed_train_Remission.csv"),
+  clr_train          = file.path(WORK_DIR, "otu_data_preprocessed_train_CLR_Remission.csv"),
+  counts_test        = file.path(WORK_DIR, "otu_data_preprocessed_test_Remission.csv"),
+  clr_test           = file.path(WORK_DIR, "otu_data_preprocessed_test_CLR_Remission.csv"),
+  metadata_preprocessed_train = file.path(WORK_DIR, "metadata_preprocessed_train_Remission.csv"),
+  metadata_preprocessed_test  = file.path(WORK_DIR, "metadata_preprocessed_test_Remission.csv"),
+  subsamples         = WORK_DIR,   # data_more/subsampled_data_run_<i>/otu_data_reduced(_CLR).csv
 
   # ---- Selection results ---------------------------------------------------------------
-  results_subsamples = "results_more_Remission_calpro",      # <run>/Results_<method>/
-  results_full_train = "results_Remission_complete_train",   # Results_<method>/
-  results_shuffled   = "results_shuffled_Remission_calpro",  # negative control (optional)
-  consensus          = "consensus_OTUs_Remission_calpro.json",
+  results_subsamples = file.path(OUT_DIR, "results_more_Remission_calpro"),     # <run>/Results_<method>/
+  results_full_train = file.path(OUT_DIR, "results_Remission_complete_train"),  # Results_<method>/
+  results_shuffled   = file.path(OUT_DIR, "results_shuffled_Remission_calpro"), # negative control (optional)
+  consensus          = file.path(OUT_DIR, "consensus_OTUs_Remission_calpro.json"),
 
   # ---- Figures and tables ----------------------------------------------------------------
-  figures            = "figures",
-  tables             = "tables",
-  session_info       = "session_info"
+  figures            = file.path(OUT_DIR, "figures"),
+  tables             = file.path(OUT_DIR, "tables"),
+  session_info       = file.path(OUT_DIR, "session_info")
 )
 
 PARAMS <- list(

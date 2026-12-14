@@ -46,7 +46,8 @@ from `../data/`, the other inputs from `data_more/`:
 ```
 
 All paths are set in `config.R`. The data are not distributed with this
-repository.
+repository; a simulated dataset with the same files and formats is provided in
+[`simulated_data/`](simulated_data/README.md).
 
 Expected formats:
 
@@ -78,7 +79,14 @@ From the repository root:
 bash run_all.sh
 ```
 
-or step by step (`Rscript scripts/01_prepare_data.R`, etc.). Steps 03 to 07 only
+or step by step (`Rscript scripts/01_prepare_data.R`, etc.). To run the
+analysis on the simulated dataset (outputs written in `simulated_data/`):
+
+```bash
+ANALYSIS_ROOT=simulated_data bash run_all.sh
+```
+
+Steps 03 to 07 only
 read the files listed below, so they can also be run on results produced by the
 original scripts.
 

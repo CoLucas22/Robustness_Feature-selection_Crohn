@@ -1,12 +1,27 @@
 # Data and results are not versioned (patient data)
-data_more/
-results_more_Remission_calpro/
-results_Remission_complete_train/
-results_shuffled_Remission_calpro/
-consensus_OTUs_Remission_calpro.json
-figures/
-tables/
-session_info/
+/data_more/
+/results_more_Remission_calpro/
+/results_Remission_complete_train/
+/results_shuffled_Remission_calpro/
+/consensus_OTUs_Remission_calpro.json
+/figures/
+/tables/
+/session_info/
+
+# Simulated dataset: only the inputs are versioned
+/simulated_data/data_more/*
+!/simulated_data/data_more/metadata_train_with_new_labels.csv
+!/simulated_data/data_more/metadata_test_with_new_labels.csv
+!/simulated_data/data_more/pathway_occurrence.tsv
+!/simulated_data/data_more/pathways.tsv
+!/simulated_data/data_more/biopax-level3.owl
+/simulated_data/results_more_Remission_calpro/
+/simulated_data/results_Remission_complete_train/
+/simulated_data/results_shuffled_Remission_calpro/
+/simulated_data/consensus_OTUs_Remission_calpro.json
+/simulated_data/figures/
+/simulated_data/tables/
+/simulated_data/session_info/
 
 # R
 .Rhistory
