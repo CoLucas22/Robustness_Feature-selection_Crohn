@@ -6,13 +6,13 @@
 # activity group.
 #
 # Inputs : PATHS$metadata_train, PATHS$metadata_test
-# Outputs: results/tables/table1.csv, table1.tex
+# Outputs: tables/table1_baseline_characteristics.csv, table1_landscape.tex
 # =============================================================================
 
 source("config.R")
 source("R/utils.R")
 check_repository_root()
-out_dir <- dir_create(PATHS$results, "tables")
+out_dir <- dir_create(PATHS$tables)
 
 PM <- "±"      # plus-minus sign
 EN_DASH <- "–"
@@ -78,7 +78,7 @@ for (var in intersect(names(categorical_vars), colnames(meta))) {
 }
 
 table1 <- do.call(rbind, rows)
-write.csv(table1, file.path(out_dir, "table1.csv"), row.names = FALSE, fileEncoding = "UTF-8")
+write.csv(table1, file.path(out_dir, "table1_baseline_characteristics.csv"), row.names = FALSE, fileEncoding = "UTF-8")
 
 # ---- LaTeX version (booktabs) --------------------------------------------------------
 
@@ -104,7 +104,7 @@ latex <- c("\\begin{table}[htbp]", "\\centering",
            sprintf("\\begin{tabular}{l%s}", strrep("c", length(column_names))), "\\toprule",
            paste0("Characteristic & ", paste(latex_escape(column_names), collapse = " & "), " \\\\"),
            "\\midrule", body, "\\bottomrule", "\\end{tabular}", "\\end{table}")
-writeLines(latex, file.path(out_dir, "table1.tex"), useBytes = TRUE)
+writeLines(latex, file.path(out_dir, "table1_landscape.tex"), useBytes = TRUE)
 
 message(sprintf("Table 1: %d samples in total (%d without label), %s",
                 nrow(meta), sum(is.na(group)), paste(column_names[-1], collapse = ", ")))

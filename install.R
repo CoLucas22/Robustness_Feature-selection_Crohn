@@ -10,7 +10,7 @@ options(repos = c(CRAN = "https://cloud.r-project.org"))
 BIOC_VERSION <- "3.20"   # Bioconductor release used for the article (requires R 4.4)
 
 cran_packages <- c("MASS", "ggplot2", "ggrepel", "scales", "circlize", "jsonlite",
-                   "knitr", "xml2", "pROC", "stabm", "irr", "ComplexUpset",
+                   "knitr", "xml2", "readxl", "pROC", "stabm", "irr", "ComplexUpset",
                    "ggVennDiagram", "BiocManager", "remotes")
 bioc_packages <- c("DESeq2", "ANCOMBC", "ALDEx2", "ComplexHeatmap")
 

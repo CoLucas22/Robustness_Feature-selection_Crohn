@@ -2,12 +2,15 @@
 # 03_stability_consensus.R - Selectiveness, intra-method stability, inter-method
 # agreement and consensus signatures (article, sections 2.3-2.4 and 3.2-3.5).
 #
-# Inputs : results/selection/run_XX/<method>/selected_features.csv
-# Outputs: results/stability/   selectiveness.csv (Table 2), stability.csv,
-#                               fleiss_kappa.csv (Table 3)
-#          results/consensus/   consensus_signatures.json, consensus_table.csv
-#          results/figures/     fig2_selection_heatmap, figS1_selection_heatmap_all,
-#                               fig3_stability, fig4_consensus_upset (.pdf, .eps)
+# Inputs : results_more_Remission_calpro/subsampled_data_run_<i>/Results_<method>/
+#          (results_shuffled_Remission_calpro/, optional)
+# Outputs: consensus_OTUs_Remission_calpro.json
+#          tables/   selectiveness.csv (Table 2), stability.csv, fleiss_kappa.csv
+#                    (Table 3), consensus_table.csv
+#          figures/  Heatmap_more_calpro_Remission_2methods (Figure 2),
+#                    Heatmap_more_calpro_Remission (Figure S1),
+#                    Stability_vs_MeanSelections (Figure 3),
+#                    UpSet_consensus_methods_Remission_calpro (Figure 4) (.pdf, .eps)
 # =============================================================================
 
 source("config.R")
@@ -18,14 +21,13 @@ suppressPackageStartupMessages({
   library(ComplexHeatmap)
 })
 
-stab_dir <- dir_create(PATHS$results, "stability")
-cons_dir <- dir_create(PATHS$results, "consensus")
-fig_dir <- dir_create(PATHS$results, "figures")
+stab_dir <- dir_create(PATHS$tables)
+cons_dir <- stab_dir
+fig_dir <- dir_create(PATHS$figures)
 
 methods <- PARAMS$methods
-runs <- subsample_runs()
-features <- colnames(read.csv(file.path(PATHS$processed, "counts_train.csv"),
-                              row.names = 1, nrows = 1, check.names = FALSE))
+runs <- seq_len(PARAMS$n_subsamples)
+features <- training_features()
 
 # features x runs logical matrices
 selections <- lapply(setNames(c(methods, "Random"), c(methods, "Random")),
@@ -80,12 +82,12 @@ fig3 <- ggplot(plot_data, aes(x = mean_selected_pct, y = nogueira, label = label
   labs(x = sprintf("Percentage of OTUs selected (mean over %d runs)", length(runs)),
        y = "Stability score (Nogueira index)") +
   theme_minimal(base_size = 18)
-save_plot(fig3, file.path(fig_dir, "fig3_stability"), width = 10, height = 6)
+save_plot(fig3, file.path(fig_dir, "Stability_vs_MeanSelections"), width = 10, height = 6)
 
 # ---- 3. Inter-method agreement (Table 3) -------------------------------------------
 
 fleiss_by_run <- function(method_subset) {
-  sapply(runs, function(run) {
+  sapply(seq_along(runs), function(run) {
     ratings <- sapply(method_subset, function(mt) as.integer(selections[[mt]][, run]))
     irr::kappam.fleiss(ratings)$value
   })
@@ -119,7 +121,7 @@ average_selection_frequency <- features[rowMeans(n_selected / length(runs)) >= t
 consensus <- list(Majority_Vote = majority_vote,
                   Weighted_Majority_Vote = weighted_majority_vote,
                   Average_Selection_Frequency = average_selection_frequency)
-jsonlite::write_json(consensus, file.path(cons_dir, "consensus_signatures.json"), pretty = TRUE)
+jsonlite::write_json(consensus, PATHS$consensus, pretty = TRUE)
 for (nm in names(consensus)) {
   message(sprintf("%s: %d OTUs (%s)", nm, length(consensus[[nm]]), paste(consensus[[nm]], collapse = ", ")))
 }
@@ -230,8 +232,8 @@ draw_selection_heatmap <- function(n_selected, taxonomy, file_stem, min_methods 
   })
 }
 
-draw_selection_heatmap(n_selected, taxonomy, file.path(fig_dir, "fig2_selection_heatmap"), min_methods = 2)
-draw_selection_heatmap(n_selected, taxonomy, file.path(fig_dir, "figS1_selection_heatmap_all"), min_methods = 1)
+draw_selection_heatmap(n_selected, taxonomy, file.path(fig_dir, "Heatmap_more_calpro_Remission_2methods"), min_methods = 2)
+draw_selection_heatmap(n_selected, taxonomy, file.path(fig_dir, "Heatmap_more_calpro_Remission"), min_methods = 1)
 
 # ---- 6. Overlap of the consensus signatures (Figure 4) ----------------------------------
 
@@ -246,14 +248,15 @@ if (nrow(upset_data) > 0) {
     themes = ComplexUpset::upset_default_themes(text = element_text(size = 16)),
     width_ratio = 0.25, height_ratio = 0.6
   )
-  save_plot(fig4, file.path(fig_dir, "fig4_consensus_upset"), width = 10, height = 6)
+  save_plot(fig4, file.path(fig_dir, "UpSet_consensus_methods_Remission_calpro"), width = 10, height = 6)
 }
 
 # ---- 7. Negative control on permuted data (optional) -------------------------------------
 
 # TODO(author): the code that generated the permuted dataset used as negative
 # control is not part of the repository. When its selections are available in
-# PATHS$results_shuffled (same layout as results/selection), they are summarised here.
+# PATHS$results_shuffled (same layout as results_more_Remission_calpro), they
+# are summarised here.
 if (dir.exists(PATHS$results_shuffled)) {
   shuffled <- lapply(setNames(methods, methods), selection_matrix, runs = runs,
                      features = features, root = PATHS$results_shuffled)
@@ -264,7 +267,7 @@ if (dir.exists(PATHS$results_shuffled)) {
                        row.names = NULL),
             file.path(stab_dir, "selectiveness_shuffled.csv"), row.names = FALSE)
   draw_selection_heatmap(n_selected_shuffled, taxonomy,
-                         file.path(fig_dir, "figS_selection_heatmap_shuffled"), min_methods = 1)
+                         file.path(fig_dir, "Heatmap_more_calpro_Remission_shuffled"), min_methods = 1)
 }
 
 write_session_info("03_stability_consensus")

@@ -2,21 +2,24 @@
 # 01_prepare_data.R - Training/test matrices, OTU filtering, CLR transform and
 # repeated subsampling (article, section 2.3).
 #
-# Inputs : PATHS$otu_table, PATHS$metadata_train, PATHS$metadata_test
-#          (PATHS$taxonomy, optional, annotates the correlated OTU pairs)
-# Outputs: data/processed/
-#   counts_train.csv, clr_train.csv   training samples x retained OTUs
-#   counts_test.csv,  clr_test.csv    test samples x retained OTUs
-#   metadata_train.csv, metadata_test.csv
-#   clr_reference_otus.txt            OTUs used as reference of the CLR transform (training set)
-#   correlated_pairs.csv              OTU pairs with a Pearson correlation > threshold
-#   subsamples.csv                    sample ids of each subsample
+# Inputs : PATHS$otu_table, PATHS$metadata_train, PATHS$metadata_test,
+#          PATHS$metadata_excel (optional), PATHS$taxonomy (optional)
+# Outputs (data_more/):
+#   otu_data_preprocessed_train_Remission.csv       training counts, retained OTUs
+#   otu_data_preprocessed_train_CLR_Remission.csv   training CLR values
+#   otu_data_preprocessed_test_Remission.csv        test counts
+#   otu_data_preprocessed_test_CLR_Remission.csv    test CLR values
+#   metadata_preprocessed_train_Remission.csv       clinical metadata from the Excel file
+#   metadata_preprocessed_test_Remission.csv
+#   subsampled_data_run_<i>/otu_data_reduced.csv, otu_data_reduced_CLR.csv
+# and tables/correlated_otu_pairs.csv
 # =============================================================================
 
 source("config.R")
 source("R/utils.R")
 check_repository_root()
-out_dir <- dir_create(PATHS$processed)
+data_dir <- dir_create(PATHS$subsamples)
+tables_dir <- dir_create(PATHS$tables)
 
 # Pairs of OTUs whose Pearson correlation exceeds `threshold` (one row per pair).
 correlated_pairs <- function(x, threshold) {
@@ -28,11 +31,30 @@ correlated_pairs <- function(x, threshold) {
   pairs[!duplicated(t(apply(pairs, 1, sort))), , drop = FALSE]
 }
 
+# Clinical metadata of the Excel file (columns renamed and typed, activity
+# groups merged into "Active" / "Remission").
+read_metadata_excel <- function(path) {
+  metadata <- as.data.frame(readxl::read_excel(path))
+  rownames(metadata) <- make.names(metadata[[1]])   # same ids as the OTU table
+  metadata <- metadata[, -c(1, 3, 4, 15)]
+  colnames(metadata) <- gsub(" ", "_", colnames(metadata))
+  as_factor <- c("Categorie_3GROUPES", "ATCD_CHIR", "Sex", "SMOKING", "Montreal_A", "Montreal_L",
+                 "Montreal_L4", "Montreal_B", "Infliximab", "Adalimumab", "Golimumab",
+                 "Anti-TFNalpha", "Vedolizumab", "Ustekinumab", "Azathioprine", "Methotrexate")
+  as_number <- c("BMI", "Age", "Fecal_calprotectin")
+  for (v in intersect(as_factor, colnames(metadata))) metadata[[v]] <- as.factor(metadata[[v]])
+  for (v in intersect(as_number, colnames(metadata))) metadata[[v]] <- suppressWarnings(as.numeric(metadata[[v]]))
+  # The three groups of the Excel file (alphabetical order) become two groups
+  levels(metadata$Categorie_3GROUPES) <- c("Active", "Remission", "Active")
+  colnames(metadata)[colnames(metadata) == "Anti-TFNalpha"] <- "Anti_TNFalpha"
+  metadata
+}
+
 # ---- 1. Data -----------------------------------------------------------------
 
 counts <- read_otu_table(PATHS$otu_table)
-metadata_train <- read_table_rownames(PATHS$metadata_train)
-metadata_test <- read_table_rownames(PATHS$metadata_test)
+metadata_train <- read_table_rownames(PATHS$metadata_train, "training metadata")
+metadata_test <- read_table_rownames(PATHS$metadata_test, "test metadata")
 message(sprintf("OTU table: %d samples x %d OTUs", nrow(counts), ncol(counts)))
 
 # TODO(author): the code that split the samples into the training and test sets
@@ -46,11 +68,11 @@ if (length(overlap) > 0) {
        paste(head(overlap), collapse = ", "), call. = FALSE)
 }
 
-# Only labelled samples are analysed.
+# Samples without label are not analysed.
 keep_labelled <- function(metadata, set_name) {
   labelled <- !is.na(metadata[[PARAMS$label_column]])
   if (any(!labelled)) {
-    message(sprintf("%s metadata: %d samples without label removed", set_name, sum(!labelled)))
+    message(sprintf("%s metadata: %d samples without label not used", set_name, sum(!labelled)))
   }
   metadata[labelled, , drop = FALSE]
 }
@@ -60,25 +82,11 @@ metadata_test <- keep_labelled(metadata_test, "Test")
 # Samples keep the order of the OTU table, which determines the subsamples.
 train_ids <- rownames(counts)[rownames(counts) %in% rownames(metadata_train)]
 test_ids <- rownames(counts)[rownames(counts) %in% rownames(metadata_test)]
-no_profile <- setdiff(c(rownames(metadata_train), rownames(metadata_test)), rownames(counts))
-if (length(no_profile) > 0) {
-  message(sprintf("%d labelled samples have no microbiome profile and are ignored", length(no_profile)))
-}
-
 y_train <- get_labels(metadata_train, train_ids)
 y_test <- get_labels(metadata_test, test_ids)
 describe <- function(y) paste(sprintf("%s = %d", levels(y), as.vector(table(y))), collapse = ", ")
 message(sprintf("Training set: %d samples (%s)", length(y_train), describe(y_train)))
 message(sprintf("Test set: %d samples (%s)", length(y_test), describe(y_test)))
-
-calpro <- PARAMS$calprotectin_column
-if (calpro %in% colnames(metadata_train)) {
-  n_missing <- sum(is.na(metadata_train[train_ids, calpro])) + sum(is.na(metadata_test[test_ids, calpro]))
-  if (n_missing > 0) {
-    warning(sprintf("%d labelled samples have no %s value: check how their label was defined",
-                    n_missing, calpro), call. = FALSE)
-  }
-}
 
 counts_train_all <- counts[train_ids, , drop = FALSE]
 counts_test_all <- counts[test_ids, , drop = FALSE]
@@ -87,31 +95,32 @@ counts_test_all <- counts[test_ids, , drop = FALSE]
 
 # (a) Prevalence
 prevalence <- colSums(counts_train_all > 0) / nrow(counts_train_all)
-clr_reference <- colnames(counts_train_all)[prevalence >= PARAMS$prevalence_threshold]
-message(sprintf("Prevalence >= %.0f%%: %d OTUs", 100 * PARAMS$prevalence_threshold, length(clr_reference)))
+prevalent <- colnames(counts_train_all)[prevalence >= PARAMS$prevalence_threshold]
+message(sprintf("Prevalence >= %.0f%%: %d OTUs", 100 * PARAMS$prevalence_threshold, length(prevalent)))
 
 # (b) CLR transform, relative to the prevalent OTUs
-clr_train_all <- clr_transform(counts_train_all[, clr_reference, drop = FALSE])
+clr_train_all <- clr_transform(counts_train_all[, prevalent, drop = FALSE])
 
-# (c) Variance of the CLR values
-n_top <- min(round(ncol(counts) * PARAMS$variance_top_fraction), length(clr_reference))
+# (c) Variance of the CLR values (the CLR matrix keeps the order of decreasing variance)
+n_top <- min(round(ncol(counts) * PARAMS$variance_top_fraction), length(prevalent))
 clr_variance <- apply(clr_train_all, 2, var)
 top_variance <- names(clr_variance)[order(clr_variance, decreasing = TRUE)[seq_len(n_top)]]
-features <- colnames(counts)[colnames(counts) %in% top_variance]
-message(sprintf("Most variable OTUs kept: %d", length(features)))
+message(sprintf("Most variable OTUs kept: %d", length(top_variance)))
 
 # (d) Correlated OTUs (Pearson correlation of the counts)
+features <- colnames(counts)[colnames(counts) %in% top_variance]
 pairs <- correlated_pairs(counts_train_all[, features, drop = FALSE], PARAMS$correlation_threshold)
 if (nrow(pairs) > 0 && file.exists(PATHS$taxonomy)) {
   taxonomy <- read.csv(PATHS$taxonomy, header = TRUE, stringsAsFactors = FALSE)
   pairs$taxonomy1 <- taxonomy$NCBI_taxonomy[match(pairs$OTU1, taxonomy$observation_name)]
   pairs$taxonomy2 <- taxonomy$NCBI_taxonomy[match(pairs$OTU2, taxonomy$observation_name)]
 }
+write.csv(pairs, file.path(tables_dir, "correlated_otu_pairs.csv"), row.names = FALSE)
 message(sprintf("OTU pairs with r > %.2f: %d", PARAMS$correlation_threshold, nrow(pairs)))
 
 # TODO(author): according to the article, one OTU of each group of correlated
-# OTUs was kept at random, which gave 197 OTUs. The code used for the article
-# only listed the correlated pairs: the removal step was commented out
+# OTUs was kept at random, which gave 197 OTUs. The original code only listed
+# the correlated pairs: the removal step was commented out
 # (`otus_to_remove <- unique(strongly_correlated_otus$OTU2)`, which corresponds
 # to `unique(pairs$OTU2)` here). Fill in `otus_to_remove` with the procedure
 # actually used. As it is, no OTU is removed.
@@ -121,35 +130,43 @@ if (nrow(pairs) > 0 && length(otus_to_remove) == 0) {
                   nrow(pairs)), call. = FALSE)
 }
 features <- setdiff(features, otus_to_remove)
+top_variance <- setdiff(top_variance, otus_to_remove)
 
 # ---- 3. Training and test matrices ---------------------------------------------
 
 counts_train <- counts_train_all[, features, drop = FALSE]
-clr_train <- clr_train_all[, features, drop = FALSE]
+clr_train <- clr_train_all[, top_variance, drop = FALSE]
 counts_test <- counts_test_all[, features, drop = FALSE]
 # The test samples are CLR-transformed over all the OTUs of the table (no
-# prevalence filter), then restricted to the retained OTUs.
-clr_test <- clr_transform(counts_test_all)[, features, drop = FALSE]
+# prevalence filter), then restricted to the retained OTUs (sorted by OTU number).
+clr_test <- clr_transform(counts_test_all)[, top_variance, drop = FALSE]
+clr_test <- clr_test[, order(as.numeric(gsub("OTU_", "", colnames(clr_test)))), drop = FALSE]
+
+write_table_rownames(counts_train, PATHS$counts_train)
+write_table_rownames(clr_train, PATHS$clr_train)
+write_table_rownames(counts_test, PATHS$counts_test)
+write_table_rownames(clr_test, PATHS$clr_test)
+
+# Clinical metadata from the Excel file, in the row order of the matrices
+if (file.exists(PATHS$metadata_excel)) {
+  metadata_excel <- read_metadata_excel(PATHS$metadata_excel)
+  write_table_rownames(metadata_excel[match(train_ids, rownames(metadata_excel)), , drop = FALSE],
+                       PATHS$metadata_preprocessed_train)
+  write_table_rownames(metadata_excel[match(test_ids, rownames(metadata_excel)), , drop = FALSE],
+                       PATHS$metadata_preprocessed_test)
+} else {
+  message("Excel metadata not found (", PATHS$metadata_excel, "): metadata_preprocessed_* not written")
+}
 
 # ---- 4. Subsamples -------------------------------------------------------------
 
 # Seeds 1 to n_subsamples, as in the original analysis.
-subsamples <- do.call(rbind, lapply(seq_len(PARAMS$n_subsamples), function(i) {
+for (i in seq_len(PARAMS$n_subsamples)) {
   idx <- subsample_indices(nrow(counts_train), PARAMS$subsample_fraction, seed = i)
-  data.frame(run = subsample_runs()[i], sample = rownames(counts_train)[idx])
-}))
-
-# ---- 5. Outputs ------------------------------------------------------------------
-
-write_table_rownames(counts_train, file.path(out_dir, "counts_train.csv"))
-write_table_rownames(clr_train, file.path(out_dir, "clr_train.csv"))
-write_table_rownames(counts_test, file.path(out_dir, "counts_test.csv"))
-write_table_rownames(clr_test, file.path(out_dir, "clr_test.csv"))
-write_table_rownames(metadata_train[train_ids, , drop = FALSE], file.path(out_dir, "metadata_train.csv"))
-write_table_rownames(metadata_test[test_ids, , drop = FALSE], file.path(out_dir, "metadata_test.csv"))
-writeLines(clr_reference, file.path(out_dir, "clr_reference_otus.txt"))
-write.csv(pairs, file.path(out_dir, "correlated_pairs.csv"), row.names = FALSE)
-write.csv(subsamples, file.path(out_dir, "subsamples.csv"), row.names = FALSE)
+  dir_create(dirname(subsample_file(i, "counts")))
+  write_table_rownames(counts_train[idx, , drop = FALSE], subsample_file(i, "counts"))
+  write_table_rownames(clr_train[idx, , drop = FALSE], subsample_file(i, "clr"))
+}
 
 message(sprintf("Final matrices: %d training and %d test samples x %d OTUs",
                 nrow(counts_train), nrow(counts_test), length(features)))

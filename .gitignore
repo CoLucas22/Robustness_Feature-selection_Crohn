@@ -1,7 +1,12 @@
-# Input data and results are not versioned (patient data)
-data/*
-!data/README.md
-results/
+# Data and results are not versioned (patient data)
+data_more/
+results_more_Remission_calpro/
+results_Remission_complete_train/
+results_shuffled_Remission_calpro/
+consensus_OTUs_Remission_calpro.json
+figures/
+tables/
+session_info/
 
 # R
 .Rhistory

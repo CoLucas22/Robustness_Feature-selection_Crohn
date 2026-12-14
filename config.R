@@ -1,33 +1,45 @@
 # =============================================================================
 # config.R - Paths and analysis parameters shared by every script.
 #
-# All paths are relative to the repository root: run the scripts from there
-# (e.g. `Rscript scripts/01_prepare_data.R`).
+# The scripts are run from the repository root, which plays the role of the
+# working directory of the original analysis: raw data in ../data/, working
+# files in data_more/, selection results in results_*/ (same file names and
+# formats as the original scripts).
 # =============================================================================
 
 PATHS <- list(
-  # ---- Input files (not distributed with the repository) --------------------
-  # OTU abundance table: OTUs in rows, samples in columns, first column = OTU id
-  otu_table          = "data/raw/taxon_abundance_383patients_567ech_rms.tsv",
-  # Taxonomy: columns `observation_name` and `NCBI_taxonomy`
-  # ("Kingdom;Phylum;Class;Order;Family;Genus")
-  taxonomy           = "data/raw/TAXONOMY.csv",
-  # Sample metadata of the train and test sets (sample ids as row names).
-  # The activity label (column PARAMS$label_column) is "Active" / "Remission".
-  metadata_train     = "data/raw/metadata_train_with_new_labels.csv",
-  metadata_test      = "data/raw/metadata_test_with_new_labels.csv",
-  # EsMeCaTa output: OTUs in rows, MetaCyc pathways in columns, values = ratio
-  # of the reactions of the pathway that the OTU can perform (0-1)
-  pathway_occurrence = "data/raw/pathway_occurrence.tsv",
-  # MetaCyc BioPAX export, only used to print pathway names/comments (optional)
-  metacyc_owl        = "data/raw/biopax-level3.owl",
+  # ---- Raw data -----------------------------------------------------------------
+  otu_table          = "../data/taxon_abundance_383patients_567ech_rms.tsv",
+  metadata_excel     = "../data/Metadata_Crohn_567_TOUTES_VARIABLES.xlsx",
+  taxonomy           = "../data/TAXONOMY.csv",
 
-  # ---- Outputs ---------------------------------------------------------------
-  processed          = "data/processed",
-  results            = "results",
-  # Selections obtained on a permuted dataset (negative control, optional).
-  # Summarised by 03_stability_consensus.R when this folder exists.
-  results_shuffled   = "results/selection_shuffled"
+  # ---- Working directory (data_more) ------------------------------------------------
+  # Train/test split and activity labels (inputs)
+  metadata_train     = "data_more/metadata_train_with_new_labels.csv",
+  metadata_test      = "data_more/metadata_test_with_new_labels.csv",
+  # EsMeCaTa outputs (inputs) and MetaCyc BioPAX export (optional)
+  pathway_occurrence = "data_more/pathway_occurrence.tsv",
+  pathways_table     = "data_more/pathways.tsv",
+  metacyc_owl        = "data_more/biopax-level3.owl",
+  # Written by scripts/01_prepare_data.R
+  counts_train       = "data_more/otu_data_preprocessed_train_Remission.csv",
+  clr_train          = "data_more/otu_data_preprocessed_train_CLR_Remission.csv",
+  counts_test        = "data_more/otu_data_preprocessed_test_Remission.csv",
+  clr_test           = "data_more/otu_data_preprocessed_test_CLR_Remission.csv",
+  metadata_preprocessed_train = "data_more/metadata_preprocessed_train_Remission.csv",
+  metadata_preprocessed_test  = "data_more/metadata_preprocessed_test_Remission.csv",
+  subsamples         = "data_more",   # data_more/subsampled_data_run_<i>/otu_data_reduced(_CLR).csv
+
+  # ---- Selection results ---------------------------------------------------------------
+  results_subsamples = "results_more_Remission_calpro",      # <run>/Results_<method>/
+  results_full_train = "results_Remission_complete_train",   # Results_<method>/
+  results_shuffled   = "results_shuffled_Remission_calpro",  # negative control (optional)
+  consensus          = "consensus_OTUs_Remission_calpro.json",
+
+  # ---- Figures and tables ----------------------------------------------------------------
+  figures            = "figures",
+  tables             = "tables",
+  session_info       = "session_info"
 )
 
 PARAMS <- list(
@@ -56,8 +68,7 @@ PARAMS <- list(
   random_fraction       = 0.05,   # random selection baseline (Figure 3)
   n_cores               = 6,      # ANCOM-BC2 parallel workers
 
-  # Inter-method agreement is also computed without these methods (Table 3),
-  # which selected almost no OTU in the article
+  # Inter-method agreement is also computed without these methods (Table 3)
   kappa_excluded_methods = c("MaAsLin3", "ALDEx2"),
 
   # Consensus

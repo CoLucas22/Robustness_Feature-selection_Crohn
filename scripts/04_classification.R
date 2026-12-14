@@ -10,11 +10,13 @@
 #     for comparison): samples with a calprotectin value, ROC curves with the
 #     orientation "Active" < "Remission" (direction = "<").
 #
-# Inputs : data/processed/, results/consensus/consensus_signatures.json,
-#          results/selection/full_train/<method>/selected_features.csv
-# Outputs: results/classification/  auc_consensus.csv, auc_single_methods.csv
-#          results/figures/         fig5_roc_consensus, figS_roc_single_methods,
-#                                   fig6_venn_signatures (.pdf, .eps)
+# Inputs : data_more/otu_data_preprocessed_{train,test}_CLR_Remission.csv,
+#          data_more/metadata_{train,test}_with_new_labels.csv,
+#          consensus_OTUs_Remission_calpro.json,
+#          results_Remission_complete_train/Results_<method>/
+# Outputs: tables/   auc_consensus.csv, auc_single_methods.csv
+#          figures/  ROC_Curves (Figure 5), ROC_single_methods,
+#                    VennDiagram_OTUs_methods (Figure 6) (.pdf, .eps)
 # =============================================================================
 
 source("config.R")
@@ -25,16 +27,25 @@ suppressPackageStartupMessages({
   library(pROC)
 })
 
-out_dir <- dir_create(PATHS$results, "classification")
-fig_dir <- dir_create(PATHS$results, "figures")
+out_dir <- dir_create(PATHS$tables)
+fig_dir <- dir_create(PATHS$figures)
 
-clr_train <- read_table_rownames(file.path(PATHS$processed, "clr_train.csv"))
-clr_test <- read_table_rownames(file.path(PATHS$processed, "clr_test.csv"))
-meta_train <- read_table_rownames(file.path(PATHS$processed, "metadata_train.csv"))
-meta_test <- read_table_rownames(file.path(PATHS$processed, "metadata_test.csv"))
-y_train <- get_labels(meta_train, rownames(clr_train))
-y_test <- get_labels(meta_test, rownames(clr_test))
-if (anyNA(y_train) || anyNA(y_test)) stop("Samples without label in the processed data.", call. = FALSE)
+# Labelled samples of the CLR matrices; labels and values are matched by sample id
+load_set <- function(clr_path, metadata_path) {
+  clr <- read_table_rownames(clr_path)
+  meta <- read_table_rownames(metadata_path)
+  ids <- rownames(clr)[rownames(clr) %in% rownames(meta)]
+  ids <- ids[!is.na(meta[ids, PARAMS$label_column])]
+  list(clr = clr[ids, , drop = FALSE], meta = meta[ids, , drop = FALSE])
+}
+train <- load_set(PATHS$clr_train, PATHS$metadata_train)
+test <- load_set(PATHS$clr_test, PATHS$metadata_test)
+clr_train <- train$clr
+clr_test <- test$clr
+meta_train <- train$meta
+meta_test <- test$meta
+y_train <- get_labels(meta_train)
+y_test <- get_labels(meta_test)
 message(sprintf("Training: %d samples, test: %d samples", length(y_train), length(y_test)))
 
 consensus <- read_consensus()
@@ -77,7 +88,7 @@ print(auc_consensus, digits = 3)
 
 names(consensus_rocs) <- gsub("_", " ", names(consensus_rocs))
 if (length(consensus_rocs) > 0) {
-  save_plot(plot_roc_curves(consensus_rocs), file.path(fig_dir, "fig5_roc_consensus"), width = 10, height = 7)
+  save_plot(plot_roc_curves(consensus_rocs), file.path(fig_dir, "ROC_Curves"), width = 10, height = 7)
 }
 
 # ---- 2. Single-method signatures on the full training set ------------------------------
@@ -101,7 +112,7 @@ print(auc_single, digits = 3)
 
 names(single_rocs) <- gsub("_", " ", names(single_rocs))
 save_plot(plot_roc_curves(single_rocs, legend_title = "Signature"),
-          file.path(fig_dir, "figS_roc_single_methods"), width = 10, height = 7)
+          file.path(fig_dir, "ROC_single_methods"), width = 10, height = 7)
 
 # ---- 3. Overlap between single-method and consensus signatures (Figure 6) --------------
 
@@ -114,7 +125,7 @@ if (length(venn_sets) >= 2) {
     scale_fill_gradient(low = "#FAFAFA", high = "#FAFAFA") +
     scale_x_continuous(expand = expansion(mult = 0.2)) +
     theme(legend.position = "none")
-  save_plot(fig6, file.path(fig_dir, "fig6_venn_signatures"), width = 8, height = 6)
+  save_plot(fig6, file.path(fig_dir, "VennDiagram_OTUs_methods"), width = 8, height = 6)
 }
 
 write_session_info("04_classification")

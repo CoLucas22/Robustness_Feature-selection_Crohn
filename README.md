@@ -5,8 +5,9 @@ Code accompanying the article:
 > C. Lucas, S. Buffet-Bataillon, M. Bontonou, G. Bouguen, Y. Le Cunff, E. Becker.
 > *Robustness evaluation of different feature selection methods on a Crohn's disease dataset.*
 
-This is a reformatted version of the original analysis scripts: the analysis
-itself (methods, parameters, inputs of each method) is unchanged.
+This is a reformatted version of the original analysis scripts. The analysis
+(methods, parameters, inputs of each method) is unchanged, and the scripts read
+and write the same files, with the same names and formats, as the original ones.
 
 The analysis compares five feature selection methods commonly used on microbiome
 data (DESeq2, ANCOM-BC2, MaAsLin3, Kruskal-Wallis + linear discriminant analysis,
@@ -22,25 +23,44 @@ fecal calprotectin) from 16S rRNA gene sequencing data:
 5. the metabolic pathways that the OTUs of the signature can perform (inferred
    with EsMeCaTa) are tested for enrichment.
 
-## Repository structure
+## Files
+
+The repository root is the working directory of the analysis. Raw data are read
+from `../data/`, the other inputs from `data_more/`:
 
 ```
-config.R                    paths and analysis parameters
-install.R                   installation of the R packages
-run_all.sh                  runs the whole analysis
-R/
-  utils.R                   shared helpers (I/O, CLR transform, ROC plots, ...)
-  selection_methods.R       the five selection methods and the random baseline
-scripts/
-  01_prepare_data.R         train/test matrices, OTU filtering, subsamples
-  02_run_selection.R        selection methods on each subsample and on the full training set
-  03_stability_consensus.R  selectiveness, stability, agreement, consensus signatures
-  04_classification.R       logistic regression and ROC curves of each signature
-  05_table1_cohort.R        characteristics of the analysed samples
-  06_signature_taxonomy.R   taxonomy and direction of association of the signature
-  07_pathway_enrichment.R   enrichment of EsMeCaTa pathways in the signature
-data/README.md              description of the expected input files
+../data/
+├── taxon_abundance_383patients_567ech_rms.tsv   OTU table (OTUs x samples)
+├── Metadata_Crohn_567_TOUTES_VARIABLES.xlsx     clinical metadata (optional)
+└── TAXONOMY.csv                                 taxonomy of the OTUs
+<repository root>/
+├── data_more/
+│   ├── metadata_train_with_new_labels.csv      training samples and labels
+│   ├── metadata_test_with_new_labels.csv       test samples and labels
+│   ├── pathway_occurrence.tsv                  EsMeCaTa: OTU x pathway completion
+│   ├── pathways.tsv                            EsMeCaTa pathway table (optional)
+│   └── biopax-level3.owl                       MetaCyc BioPAX export (optional)
+├── config.R, install.R, run_all.sh
+├── R/                                          shared functions
+└── scripts/                                    analysis steps
 ```
+
+All paths are set in `config.R`. The data are not distributed with this
+repository.
+
+Expected formats:
+
+- **OTU table**: tab-separated, one row per OTU, one column per sample, first
+  column = OTU id (`OTU_1`, ...), counts only.
+- **`TAXONOMY.csv`**: columns `observation_name` (OTU id) and `NCBI_taxonomy`
+  (`Kingdom;Phylum;Class;Order;Family;Genus`).
+- **Metadata files**: CSV, sample ids as first column, activity label in
+  `Categorie_3GROUPES` (`Active` / `Remission`), fecal calprotectin in
+  `Fecal_calprotectin`, clinical variables used in Table 1. Sample ids are
+  those of the OTU table after R's `make.names()` (e.g. `X300732573_S51`).
+- **`pathway_occurrence.tsv`**: tab-separated, one row per OTU, one column per
+  MetaCyc pathway, values = proportion of the reactions of the pathway that the
+  OTU can perform.
 
 ## Installation
 
@@ -50,12 +70,6 @@ R 4.4 and Bioconductor 3.20 were used for the article.
 Rscript install.R
 ```
 
-## Input data
-
-The clinical and microbiome data of the cohort are not distributed with this
-repository. The expected input files are described in [`data/README.md`](data/README.md);
-their location can be changed in `config.R`.
-
 ## Running the analysis
 
 From the repository root:
@@ -64,25 +78,36 @@ From the repository root:
 bash run_all.sh
 ```
 
-or step by step (`Rscript scripts/01_prepare_data.R`, etc.). The selection step
-can be restricted to some methods or runs, for instance:
+or step by step (`Rscript scripts/01_prepare_data.R`, etc.). Steps 03 to 07 only
+read the files listed below, so they can also be run on results produced by the
+original scripts.
+
+| Step | Writes | Article |
+|---|---|---|
+| `01_prepare_data.R` | `data_more/otu_data_preprocessed_{train,test}[_CLR]_Remission.csv`, `data_more/metadata_preprocessed_{train,test}_Remission.csv`, `data_more/subsampled_data_run_<i>/otu_data_reduced[_CLR].csv` | Section 2.3 |
+| `02_run_selection.R` | `results_more_Remission_calpro/subsampled_data_run_<i>/Results_<method>/`, `results_Remission_complete_train/Results_<method>/` | Section 2.2 |
+| `03_stability_consensus.R` | `consensus_OTUs_Remission_calpro.json`; `tables/selectiveness.csv`, `stability.csv`, `fleiss_kappa.csv`; heatmaps, stability plot, UpSet plot | Tables 2-3, Figures 2-4, S1 |
+| `04_classification.R` | `tables/auc_consensus.csv`, `auc_single_methods.csv`; `figures/ROC_Curves`, `VennDiagram_OTUs_methods` | Figures 5-6 |
+| `05_table1_cohort.R` | `tables/table1_baseline_characteristics.csv`, `table1_landscape.tex` | Table 1 |
+| `06_signature_taxonomy.R` | `tables/table4_taxonomy_majority_vote.csv`, `.tex` | Table 4 |
+| `07_pathway_enrichment.R` | `tables/pathway_enrichment.csv`, `pathway_comments.csv` | Table 5 |
+
+The selection step can be restricted to some methods or runs:
 
 ```bash
-Rscript scripts/02_run_selection.R --methods DESeq2,ANCOMBC2 --runs run_01,run_02,full_train
+Rscript scripts/02_run_selection.R --methods DESeq2,ANCOMBC2 --runs 1,2,full_train
 ```
 
-| Step | Main outputs | Article |
-|---|---|---|
-| `01_prepare_data.R` | `data/processed/` | Section 2.3 |
-| `02_run_selection.R` | `results/selection/<run>/<method>/selected_features.csv` | Section 2.2 |
-| `03_stability_consensus.R` | `results/stability/selectiveness.csv`, `stability.csv`, `fleiss_kappa.csv`; `results/consensus/consensus_signatures.json`; heatmaps, stability plot, UpSet plot | Tables 2-3, Figures 2-4, S1 |
-| `04_classification.R` | `results/classification/auc_consensus.csv`, `auc_single_methods.csv`; ROC curves, Venn diagram | Figures 5-6 |
-| `05_table1_cohort.R` | `results/tables/table1.csv`, `table1.tex` | Table 1 |
-| `06_signature_taxonomy.R` | `results/tables/table4_signature.csv`, `.tex` | Table 4 |
-| `07_pathway_enrichment.R` | `results/tables/table5_pathway_enrichment.csv` | Table 5 |
+One method can also be run on any pair of files, with the arguments of the
+original per-method scripts:
 
-Figures are written to `results/figures/` (PDF and EPS). The package versions
-used by each step are written to `results/session_info/`.
+```bash
+Rscript scripts/run_method.R LDA data_more/subsampled_data_run_1/otu_data_reduced_CLR.csv \
+  data_more/metadata_train_with_new_labels.csv Categorie_3GROUPES results_test
+```
+
+Figures are written as PDF and EPS. The package versions used by each step are
+written to `session_info/`.
 
 ## Implementation notes
 

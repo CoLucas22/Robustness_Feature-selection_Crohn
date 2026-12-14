@@ -25,8 +25,7 @@ require_file <- function(path, what = "file") {
 
 # Reads the OTU table (OTUs in rows, samples in columns, first column = OTU id)
 # and returns a samples x OTUs numeric data frame. Sample ids go through
-# make.names() as in read.csv(), which is how the metadata row names were built
-# (e.g. "300732573_S51" -> "X300732573_S51").
+# make.names() as in read.csv() (e.g. "300732573_S51" -> "X300732573_S51").
 read_otu_table <- function(path) {
   require_file(path, "OTU table")
   sep <- if (tolower(tools::file_ext(path)) == "csv") "," else "\t"
@@ -41,8 +40,9 @@ read_otu_table <- function(path) {
   counts
 }
 
-read_table_rownames <- function(path) {
-  require_file(path)
+# Tables written with write.csv(row.names = TRUE): samples in rows.
+read_table_rownames <- function(path, what = "file") {
+  require_file(path, what)
   read.csv(path, row.names = 1, header = TRUE, check.names = FALSE)
 }
 
@@ -89,42 +89,73 @@ class_weights <- function(y) {
 
 # ---- Runs and selection results ------------------------------------------------
 
-subsample_runs <- function() sprintf("run_%02d", seq_len(PARAMS$n_subsamples))
-
 FULL_TRAIN_RUN <- "full_train"
 
-selection_dir <- function(run, method, root = file.path(PATHS$results, "selection")) {
-  file.path(root, run, method)
+# Subsample files written by 01_prepare_data.R
+subsample_file <- function(i, type = c("counts", "clr"), root = PATHS$subsamples) {
+  type <- match.arg(type)
+  name <- if (type == "counts") "otu_data_reduced.csv" else "otu_data_reduced_CLR.csv"
+  file.path(root, paste0("subsampled_data_run_", i), name)
 }
 
-# Features selected by `method` on `run`; errors if the run is missing.
-read_selected <- function(run, method, root = file.path(PATHS$results, "selection")) {
-  path <- file.path(selection_dir(run, method, root), "selected_features.csv")
-  require_file(path, sprintf("selection result (%s, %s)", method, run))
-  as.character(read.csv(path, stringsAsFactors = FALSE)$feature)
+# Folder of the results of one run: a subsample number or FULL_TRAIN_RUN
+run_dir <- function(run, root = NULL) {
+  if (identical(run, FULL_TRAIN_RUN)) return(if (is.null(root)) PATHS$results_full_train else root)
+  file.path(if (is.null(root)) PATHS$results_subsamples else root, paste0("subsampled_data_run_", run))
+}
+
+# Result folder and file names of each method, as in the original scripts
+METHOD_OUTPUT <- list(
+  DESeq2   = list(folder = "Results_DESeq2", file = "significant_genes.csv", column = "gene"),
+  ANCOMBC2 = list(folder = "Results_ANCOMBC", file = "ancombc2_results_significant.csv", column = "taxon"),
+  LDA      = list(folder = "Results_LDA", file = "LDA_results.csv", column = "OTU"),
+  MaAsLin3 = list(folder = "Results_Maaslin3", file = "significant_results.csv", column = "feature"),
+  ALDEx2   = list(folder = "Results_ALDEx2", file = "ALDEx2_significant_OTUs.tsv", column = NULL),
+  Random   = list(folder = "Results_Random_5_percent", file = "random_otus_5_percent.txt", column = "x")
+)
+
+method_dir <- function(run, method, root = NULL) {
+  file.path(run_dir(run, root), METHOD_OUTPUT[[method]]$folder)
+}
+
+# OTUs selected by `method` on `run` (one entry per row of the result file, so
+# an OTU significant in both MaAsLin3 models appears twice).
+read_selected <- function(run, method, root = NULL) {
+  spec <- METHOD_OUTPUT[[method]]
+  path <- file.path(method_dir(run, method, root), spec$file)
+  require_file(path, sprintf("selection result (%s, run %s)", method, run))
+  if (is.null(spec$column)) {
+    return(rownames(read.csv(path, sep = "\t", row.names = 1, check.names = FALSE)))
+  }
+  selected <- read.csv(path, stringsAsFactors = FALSE)[[spec$column]]
+  as.character(selected[!is.na(selected)])
 }
 
 # features x runs logical matrix of the selections of one method.
-selection_matrix <- function(method, runs, features,
-                             root = file.path(PATHS$results, "selection")) {
+selection_matrix <- function(method, runs, features, root = NULL) {
   m <- matrix(FALSE, nrow = length(features), ncol = length(runs),
-              dimnames = list(features, runs))
-  for (run in runs) {
-    selected <- read_selected(run, method, root)
+              dimnames = list(features, paste0("run_", runs)))
+  for (j in seq_along(runs)) {
+    selected <- unique(read_selected(runs[j], method, root))
     unknown <- setdiff(selected, features)
     if (length(unknown) > 0) {
-      stop(sprintf("%s (%s) selected unknown features: %s", method, run,
+      stop(sprintf("%s (run %s) selected unknown features: %s", method, runs[j],
                    paste(unknown, collapse = ", ")), call. = FALSE)
     }
-    m[selected, run] <- TRUE
+    m[selected, j] <- TRUE
   }
   m
 }
 
 read_consensus <- function() {
-  path <- file.path(PATHS$results, "consensus", "consensus_signatures.json")
-  require_file(path, "consensus signatures (run scripts/03_stability_consensus.R)")
-  lapply(jsonlite::fromJSON(path, simplifyVector = TRUE), as.character)
+  require_file(PATHS$consensus, "consensus signatures (run scripts/03_stability_consensus.R)")
+  lapply(jsonlite::fromJSON(PATHS$consensus, simplifyVector = TRUE), as.character)
+}
+
+# OTUs of the training matrix (column names of the counts file)
+training_features <- function() {
+  require_file(PATHS$counts_train, "training matrix (run scripts/01_prepare_data.R)")
+  colnames(read.csv(PATHS$counts_train, row.names = 1, nrows = 1, check.names = FALSE))
 }
 
 # ---- Taxonomy ------------------------------------------------------------------
@@ -169,7 +200,7 @@ plot_roc_curves <- function(rocs, colours = c("blue", "red", "green3", "darkoran
   annot <- data.frame(
     signature = factor(names(rocs), levels = names(rocs)),
     label = sprintf("%s (AUC = %s)", names(rocs), formatC(aucs, format = "f", digits = digits)),
-    x = 0.6,
+    x = 0.55,
     y = 0.30 - 0.06 * (seq_along(rocs) - 1)
   )
 
@@ -190,6 +221,6 @@ plot_roc_curves <- function(rocs, colours = c("blue", "red", "green3", "darkoran
 # ---- Reproducibility -----------------------------------------------------------
 
 write_session_info <- function(step) {
-  out_dir <- dir_create(PATHS$results, "session_info")
+  out_dir <- dir_create(PATHS$session_info)
   writeLines(capture.output(sessionInfo()), file.path(out_dir, paste0(step, ".txt")))
 }

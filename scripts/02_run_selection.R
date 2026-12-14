@@ -3,12 +3,18 @@
 # the training set and on the full training set (article, sections 2.2-2.3).
 #
 # Usage:
-#   Rscript scripts/02_run_selection.R [--methods DESeq2,LDA] [--runs run_01,full_train]
-#                                      [--data-dir data/processed] [--out-dir results/selection]
-# By default every method (and the random baseline) is run on the subsamples,
-# and every method on the full training set.
+#   Rscript scripts/02_run_selection.R [--methods DESeq2,LDA] [--runs 1,2,full_train]
+#                                      [--data-dir data_more] [--out-dir results_more_Remission_calpro]
 #
-# Outputs: <out-dir>/<run>/<method>/all_results.csv and selected_features.csv
+# By default every method (and the random baseline) is run on the subsamples
+# data_more/subsampled_data_run_<i>/, with results in
+# results_more_Remission_calpro/subsampled_data_run_<i>/Results_<method>/, and
+# every method on the full training set, with results in
+# results_Remission_complete_train/Results_<method>/.
+# --data-dir and --out-dir apply to the subsamples (e.g. a permuted dataset).
+#
+# To run one method on any pair of files, with the arguments of the original
+# per-method scripts, use scripts/run_method.R.
 # =============================================================================
 
 source("config.R")
@@ -18,9 +24,9 @@ check_repository_root()
 
 parse_args <- function(args) {
   opts <- list(methods = c(PARAMS$methods, "Random"),
-               runs = c(subsample_runs(), FULL_TRAIN_RUN),
-               data_dir = PATHS$processed,
-               out_dir = file.path(PATHS$results, "selection"))
+               runs = c(as.character(seq_len(PARAMS$n_subsamples)), FULL_TRAIN_RUN),
+               data_dir = PATHS$subsamples,
+               out_dir = PATHS$results_subsamples)
   if (length(args) %% 2 != 0) stop("Arguments must be given as --name value pairs.", call. = FALSE)
   for (i in seq_len(length(args) / 2) * 2 - 1) {
     value <- args[i + 1]
@@ -38,37 +44,23 @@ opts <- parse_args(commandArgs(trailingOnly = TRUE))
 unknown <- setdiff(opts$methods, names(SELECTION_FUNCTIONS))
 if (length(unknown) > 0) stop("Unknown methods: ", paste(unknown, collapse = ", "), call. = FALSE)
 
-counts_train <- read_table_rownames(file.path(opts$data_dir, "counts_train.csv"))
-clr_train <- read_table_rownames(file.path(opts$data_dir, "clr_train.csv"))
-metadata_train <- read_table_rownames(file.path(opts$data_dir, "metadata_train.csv"))
-subsamples <- read.csv(file.path(opts$data_dir, "subsamples.csv"), stringsAsFactors = FALSE)
-
-stopifnot(identical(rownames(counts_train), rownames(clr_train)),
-          identical(colnames(counts_train), colnames(clr_train)))
-y_train <- get_labels(metadata_train, rownames(counts_train))
-if (anyNA(y_train)) stop("Training samples without label.", call. = FALSE)
-
-samples_of_run <- function(run) {
-  if (run == FULL_TRAIN_RUN) return(rownames(counts_train))
-  ids <- subsamples$sample[subsamples$run == run]
-  if (length(ids) == 0) stop("Unknown run: ", run, call. = FALSE)
-  ids
-}
-
 for (run in opts$runs) {
-  ids <- samples_of_run(run)
-  y <- y_train[match(ids, rownames(counts_train))]
-  run_index <- if (run == FULL_TRAIN_RUN) 0L else match(run, subsample_runs())
-
+  full_train <- identical(run, FULL_TRAIN_RUN)
   for (method in opts$methods) {
-    if (method == "Random" && run == FULL_TRAIN_RUN) next
-    out <- dir_create(selection_dir(run, method, opts$out_dir))
-    unlink(file.path(out, "selected_features.csv"))
-    x <- if (METHOD_INPUT[[method]] == "counts") counts_train[ids, , drop = FALSE] else clr_train[ids, , drop = FALSE]
+    if (method == "Random" && full_train) next
+    input_type <- METHOD_INPUT[[method]]
+    abundance_file <- if (full_train) {
+      if (input_type == "counts") PATHS$counts_train else PATHS$clr_train
+    } else {
+      subsample_file(run, input_type, root = opts$data_dir)
+    }
+    out <- if (full_train) method_dir(run, method) else method_dir(run, method, root = opts$out_dir)
+    seed <- PARAMS$seed + if (full_train) 0L else as.integer(run)
 
-    message(sprintf("[%s] %s on %d samples x %d OTUs", run, method, nrow(x), ncol(x)))
-    selected <- SELECTION_FUNCTIONS[[method]](x, y, out, seed = PARAMS$seed + run_index)
-    message(sprintf("[%s] %s: %d OTUs selected", run, method, length(selected)))
+    message(sprintf("[run %s] %s on %s", run, method, abundance_file))
+    selected <- run_selection(method, abundance_file, PATHS$metadata_train,
+                              PARAMS$label_column, out, seed)
+    message(sprintf("[run %s] %s: %d OTUs selected", run, method, length(unique(selected))))
   }
 }
 
