@@ -18,10 +18,10 @@ if (nzchar(ANALYSIS_ROOT)) {
   RAW_DIR <- file.path(ANALYSIS_ROOT, "data")
   OUT_DIR <- ANALYSIS_ROOT
 } else {
-  RAW_DIR <- "../data"
+  RAW_DIR <- "./simulated_data/data"
   OUT_DIR <- "."
 }
-WORK_DIR <- file.path(OUT_DIR, "data_more")
+WORK_DIR <- file.path(OUT_DIR, "working_data")
 
 PATHS <- list(
   # ---- Raw data -----------------------------------------------------------------
@@ -31,19 +31,19 @@ PATHS <- list(
 
   # ---- Working directory (data_more) ------------------------------------------------
   # Train/test split and activity labels (inputs)
-  metadata_train     = file.path(WORK_DIR, "metadata_train_with_new_labels.csv"),
-  metadata_test      = file.path(WORK_DIR, "metadata_test_with_new_labels.csv"),
+  metadata_train     = file.path(RAW_DIR, "metadata_train_with_new_labels.csv"),
+  metadata_test      = file.path(RAW_DIR, "metadata_test_with_new_labels.csv"),
   # EsMeCaTa outputs (inputs) and MetaCyc BioPAX export (optional)
-  pathway_occurrence = file.path(WORK_DIR, "pathway_occurrence.tsv"),
-  pathways_table     = file.path(WORK_DIR, "pathways.tsv"),
-  metacyc_owl        = file.path(WORK_DIR, "biopax-level3.owl"),
+  pathway_occurrence = file.path(RAW_DIR, "pathway_occurrence.tsv"),
+  pathways_table     = file.path(RAW_DIR, "pathways.tsv"),
+  metacyc_owl        = file.path(RAW_DIR, "biopax-level3.owl"),
   # Written by scripts/01_prepare_data.R
   counts_train       = file.path(WORK_DIR, "otu_data_preprocessed_train_Remission.csv"),
   clr_train          = file.path(WORK_DIR, "otu_data_preprocessed_train_CLR_Remission.csv"),
   counts_test        = file.path(WORK_DIR, "otu_data_preprocessed_test_Remission.csv"),
   clr_test           = file.path(WORK_DIR, "otu_data_preprocessed_test_CLR_Remission.csv"),
-  metadata_preprocessed_train = file.path(WORK_DIR, "metadata_preprocessed_train_Remission.csv"),
-  metadata_preprocessed_test  = file.path(WORK_DIR, "metadata_preprocessed_test_Remission.csv"),
+  metadata_preprocessed_train = file.path(RAW_DIR, "metadata_preprocessed_train_Remission.csv"),
+  metadata_preprocessed_test  = file.path(RAW_DIR, "metadata_preprocessed_test_Remission.csv"),
   subsamples         = WORK_DIR,   # data_more/subsampled_data_run_<i>/otu_data_reduced(_CLR).csv
 
   # ---- Selection results ---------------------------------------------------------------

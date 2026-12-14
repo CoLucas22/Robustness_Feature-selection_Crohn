@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:bp="http://www.biopax.org/release/biopax-level3.owl#">
+  <bp:Pathway rdf:ID="Pathway1"><bp:standardName>L-tryptophan biosynthesis</bp:standardName>
+    <bp:comment>Simulated description.</bp:comment><bp:xref rdf:resource="#UnificationXref1"/></bp:Pathway>
+  <bp:UnificationXref rdf:ID="UnificationXref1"><bp:db>MetaCyc</bp:db><bp:id>TRPSYN-PWY</bp:id></bp:UnificationXref>
+  <bp:Pathway rdf:ID="Pathway2"><bp:standardName>Kdo transfer to lipid IVA</bp:standardName>
+    <bp:comment>Simulated description.</bp:comment><bp:xref><bp:UnificationXref rdf:ID="UnificationXref2"><bp:db>MetaCyc</bp:db><bp:id>PWY-7675</bp:id></bp:UnificationXref></bp:xref></bp:Pathway>
+</rdf:RDF>
