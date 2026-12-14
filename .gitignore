@@ -1,0 +1,13 @@
+# Input data and results are not versioned (patient data)
+data/*
+!data/README.md
+results/
+
+# R
+.Rhistory
+.RData
+.Rproj.user/
+Rplots.pdf
+
+# System
+.DS_Store
