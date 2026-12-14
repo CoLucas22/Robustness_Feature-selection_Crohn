@@ -1,6 +1,6 @@
 # Robustness of feature selection methods on a Crohn's disease microbiota dataset
 
-Code accompanying the article:
+Code accompanying the article to be submitted:
 
 > C. Lucas, S. Buffet-Bataillon, M. Bontonou, G. Bouguen, Y. Le Cunff, E. Becker.
 > *Robustness evaluation of different feature selection methods on a Crohn's disease dataset.*
